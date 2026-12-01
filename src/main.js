@@ -2,6 +2,7 @@ import {
   renderArchiveFileList,
   renderArchiveResult,
 } from './components/archive-workspace.js';
+import { acquireOpfsFileLock } from './utils/opfs-temp-storage.js';
 import {
   renderBatchQueue,
   renderBatchSummary,
@@ -773,11 +774,14 @@ async function handleSelectedImage(file, bytes) {
 async function handleSelectedVideo(file) {
   resetWorkspace();
   selectedFile = file;
-  selectedFileBytes = new Uint8Array(await file.arrayBuffer());
+  selectedFileBytes = null;
   selectedKind = 'video';
 
   getElement('filelabel').textContent = file.name;
-  getElement('filesub').textContent = `${formatFileSize(file.size)} — Video ready`;
+  getElement('filesub').textContent =
+    file.size > 104_857_600
+      ? `${formatFileSize(file.size)} — Large video ready (local temporary storage; may take several minutes)`
+      : `${formatFileSize(file.size)} — Video ready`;
   getElement('filename').textContent = file.name;
   getElement('filemeta').hidden = false;
   getElement('filemeta').textContent = `${formatFileSize(file.size)} · VIDEO`;
@@ -911,6 +915,15 @@ function resetWorkspace() {
   resetPressState();
   clearImagePreview();
 
+  if (compressionResult?.releaseTempLock) {
+    compressionResult.releaseTempLock();
+  }
+  if (compressionResult?.tempFilename) {
+    const tempName = compressionResult.tempFilename;
+    loadNativeMediaEngine()
+      .then((engine) => engine.cleanupTempMediaFile(tempName))
+      .catch(() => {});
+  }
   selectedFile = null;
   selectedFileBytes = null;
   selectedKind = null;
@@ -1183,7 +1196,8 @@ async function startCompression() {
     return;
   }
 
-  if (!selectedFile || !selectedFileBytes || !selectedKind) {
+  const needsBytes = selectedKind !== 'video';
+  if (!selectedFile || (needsBytes && !selectedFileBytes) || !selectedKind) {
     showError('Select a valid PDF or image file, or try the sample PDF first.');
     return;
   }
@@ -1254,22 +1268,35 @@ async function startCompression() {
             : `Opus (${ext.toUpperCase()})`;
       }
 
-      if (operationId !== activeOperationId) return;
+      if (operationId !== activeOperationId) {
+        if (out?.tempFilename) {
+          engine.cleanupTempMediaFile(out.tempFilename).catch(() => {});
+        }
+        return;
+      }
+      const outputSize =
+        out.outputSize ?? out.file?.size ?? out.bytes?.byteLength ?? 0;
       const baseName = selectedFile.name.replace(/\.[^.]+$/, '');
-      const bytesSaved = Math.max(0, selectedFile.size - out.bytes.byteLength);
+      const bytesSaved = Math.max(0, selectedFile.size - outputSize);
       const reductionPct =
         selectedFile.size > 0
           ? Number(((bytesSaved / selectedFile.size) * 100).toFixed(1))
           : 0;
+      const releaseTempLock = out.tempFilename
+        ? acquireOpfsFileLock(out.tempFilename)
+        : null;
       compressionResult = {
         kind: selectedKind,
-        bytes: out.bytes,
+        file: out.file || null,
+        bytes: out.bytes || null,
+        tempFilename: out.tempFilename || null,
+        releaseTempLock,
         mimeType: out.mimeType,
         extension: ext,
         format: ext.toUpperCase(),
-        wasReduced: out.bytes.byteLength < selectedFile.size,
+        wasReduced: outputSize < selectedFile.size,
         originalSize: selectedFile.size,
-        compressedSize: out.bytes.byteLength,
+        compressedSize: outputSize,
         bytesSaved,
         reductionPct,
         percentageSaved: reductionPct,
@@ -1391,7 +1418,10 @@ function handleDownload() {
       isMedia || compressionResult.kind === 'image'
         ? compressionResult.mimeType
         : 'application/pdf';
-    const blob = createFileBlob(compressionResult.bytes, mimeType);
+    const blob =
+      compressionResult.file instanceof Blob
+        ? compressionResult.file
+        : createFileBlob(compressionResult.bytes, mimeType);
     const filename = isMedia
       ? compressionResult.outputFilename
       : compressionResult.wasReduced
