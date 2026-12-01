@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| `v1.3.0` (`release/v1.0-non-multimedia`) | Yes |
-| Earlier versions (`< v1.3.0`) | No |
+| `v1.3.1` (`release/v1.0-non-multimedia`) | Yes |
+| Earlier versions (`< v1.3.1`) | No |
 
 ## Reporting a Vulnerability
 

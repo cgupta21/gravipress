@@ -3,9 +3,9 @@ export const VIDEO_LIMITS = {
   maxOutputBytes: 524_288_000, // 500 MiB
   inMemoryMaxBytes: 104_857_600, // 100 MiB fallback when OPFS is unavailable
   largeFileNoticeBytes: 104_857_600, // 100 MiB
-  maxDurationSec: 300,
+  maxDurationSec: 600,
   maxDimensionPx: 1920,
-  maxInspectionPackets: 60_000,
+  maxInspectionPackets: 120_000,
 };
 
 export const AUDIO_LIMITS = {
@@ -38,6 +38,23 @@ export function validateMediaInputFile(
   if (!opfsAvailable && file.size > VIDEO_LIMITS.inMemoryMaxBytes) {
     throw new Error(
       'Videos larger than 100 MiB require Origin Private File System (OPFS) temporary storage, which is unavailable in this browser context.'
+    );
+  }
+}
+
+export function validateMediaDuration(durationSec, kind = 'video') {
+  const maxDurationSec =
+    kind === 'audio' ? AUDIO_LIMITS.maxDurationSec : VIDEO_LIMITS.maxDurationSec;
+  if (!Number.isFinite(durationSec) || durationSec <= 0) {
+    throw new Error(
+      kind === 'audio'
+        ? 'Malformed or empty audio container.'
+        : 'Malformed or empty media container.'
+    );
+  }
+  if (durationSec > maxDurationSec) {
+    throw new Error(
+      `${kind === 'audio' ? 'Audio' : 'Media'} duration exceeds ${maxDurationSec}s limit.`
     );
   }
 }

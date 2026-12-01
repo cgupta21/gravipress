@@ -337,3 +337,19 @@ test('cancellation ignores stale worker messages and Web Lock prevents orphan de
   assert.equal(mock.files.has(orphanName), false);
   release();
 });
+
+import { validateMediaDuration } from '../src/config/media-limits.js';
+
+test('extended 600s video duration and unchanged 300s audio duration limits', () => {
+  assert.equal(VIDEO_LIMITS.maxDurationSec, 600);
+  assert.equal(VIDEO_LIMITS.maxInspectionPackets, 120_000);
+  assert.equal(AUDIO_LIMITS.maxDurationSec, 300);
+
+  assert.doesNotThrow(() => validateMediaDuration(300, 'video'));
+  assert.doesNotThrow(() => validateMediaDuration(301, 'video'));
+  assert.doesNotThrow(() => validateMediaDuration(600, 'video'));
+  assert.throws(() => validateMediaDuration(600.1, 'video'), /600s limit/);
+
+  assert.doesNotThrow(() => validateMediaDuration(300, 'audio'));
+  assert.throws(() => validateMediaDuration(301, 'audio'), /300s limit/);
+});

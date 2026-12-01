@@ -15,6 +15,7 @@ import {
 import {
   AUDIO_LIMITS,
   VIDEO_LIMITS,
+  validateMediaDuration,
   validateMediaInputFile,
 } from '../config/media-limits.js';
 import {
@@ -183,12 +184,7 @@ async function handleVideoCompression(id, file, options = {}) {
     maxDurationSec: VIDEO_LIMITS.maxDurationSec,
     maxPackets: VIDEO_LIMITS.maxInspectionPackets,
   });
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error('Malformed or empty media container.');
-  }
-  if (duration > VIDEO_LIMITS.maxDurationSec) {
-    throw new Error(`Media duration exceeds ${VIDEO_LIMITS.maxDurationSec}s limit.`);
-  }
+  validateMediaDuration(duration, 'video');
 
   const videoTracks = await input.getVideoTracks();
   if (videoTracks.length === 0) {
@@ -336,12 +332,7 @@ async function handleAudioCompression(id, file, options = {}) {
     maxDurationSec: AUDIO_LIMITS.maxDurationSec,
     maxPackets: AUDIO_LIMITS.maxInspectionPackets,
   });
-  if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error('Malformed or empty audio container.');
-  }
-  if (duration > AUDIO_LIMITS.maxDurationSec) {
-    throw new Error(`Audio duration exceeds ${AUDIO_LIMITS.maxDurationSec}s limit.`);
-  }
+  validateMediaDuration(duration, 'audio');
 
   const target = new BufferTarget();
   const outputFormat =
