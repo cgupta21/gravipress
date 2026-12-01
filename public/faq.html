@@ -28,7 +28,7 @@
         <a href="/">App</a>
         <a href="/privacy">Privacy</a>
         <a href="/terms">Terms</a>
-        <span class="version">V1.2.2</span>
+        <span class="version">V1.3.0</span>
       </nav>
     </header>
 
@@ -37,7 +37,7 @@
         <p class="eyebrow">DOCUMENTATION / FAQ</p>
         <h1>Frequently Asked Questions</h1>
         <p class="lead">
-          How Gravipress v1.2.2 compresses files locally in your browser and what
+          How Gravipress v1.3.0 compresses files locally in your browser and what
           limits apply.
         </p>
 
@@ -85,8 +85,12 @@
               <td>Single file up to 50 MB</td>
             </tr>
             <tr>
-              <td>Native Video / Audio (WebCodecs)</td>
-              <td>100 MB max input/output, 300s max duration, 1920 px max video side</td>
+              <td>Native Single Video (WebCodecs)</td>
+              <td>500 MiB (524,288,000 B) with OPFS (100 MiB fallback without OPFS), 300s max duration, 1920 px max video side</td>
+            </tr>
+            <tr>
+              <td>Native Audio (WebCodecs)</td>
+              <td>100 MiB max input/output, 300s max duration</td>
             </tr>
           </tbody>
         </table>

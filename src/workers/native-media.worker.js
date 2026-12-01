@@ -8,18 +8,26 @@ import {
   Input,
   OggOutputFormat,
   Output,
+  StreamTarget,
   WavOutputFormat,
   WebMOutputFormat,
 } from 'mediabunny';
-
-const LIMITS = {
-  maxFileSizeBytes: 100 * 1024 * 1024,
-  maxOutputBytes: 100 * 1024 * 1024,
-  maxDurationSec: 300,
-  maxDimensionPx: 1920,
-};
+import {
+  AUDIO_LIMITS,
+  VIDEO_LIMITS,
+  validateMediaInputFile,
+} from '../config/media-limits.js';
+import {
+  acquireOpfsFileLock,
+  cleanupOrphanedTempFiles,
+  createOpfsStreamWriter,
+  deleteOpfsTempFile,
+  detectOpfsSupport,
+} from '../utils/opfs-temp-storage.js';
 
 let activeConversion = null;
+let activeWriter = null;
+const activeSessionFiles = new Set();
 
 async function detectCapabilities() {
   const hasWebCodecs =
@@ -68,16 +76,13 @@ async function detectCapabilities() {
   return { webCodecs: hasWebCodecs, vp8, vp9, opus, wav: true };
 }
 
-function validateFile(file) {
-  if (!file || typeof file.size !== 'number' || file.size <= 0) {
-    throw new Error('Selected media file is empty or invalid.');
-  }
-  if (file.size > LIMITS.maxFileSizeBytes) {
-    throw new Error('Media file exceeds the 100 MB limit.');
-  }
-}
-
-async function resolveBoundedDuration(input) {
+async function resolveBoundedDuration(
+  input,
+  {
+    maxDurationSec = VIDEO_LIMITS.maxDurationSec,
+    maxPackets = VIDEO_LIMITS.maxInspectionPackets,
+  } = {}
+) {
   let duration = 0;
   try {
     duration = await input.computeDuration();
@@ -94,36 +99,53 @@ async function resolveBoundedDuration(input) {
   ];
   if (tracks.length === 0) return 0;
 
-  const MAX_PACKETS = 18_000;
   let maxEnd = 0;
   let count = 0;
   const sink = new EncodedPacketSink(tracks[0]);
   for await (const packet of sink.packets()) {
     count += 1;
-    if (count > MAX_PACKETS) {
+    if (count > maxPackets) {
       throw new Error('Media packet count exceeds safe inspection limit.');
     }
     const end = packet.timestamp + (packet.duration || 0);
     if (end > maxEnd) maxEnd = end;
-    if (maxEnd > LIMITS.maxDurationSec) {
-      throw new Error(`Media duration exceeds ${LIMITS.maxDurationSec}s limit.`);
+    if (maxEnd > maxDurationSec) {
+      throw new Error(`Media duration exceeds ${maxDurationSec}s limit.`);
     }
   }
   return maxEnd;
 }
 
-async function validateOutputMedia(bytes) {
-  if (!bytes || bytes.byteLength === 0) {
+async function validateOutputMedia(
+  outputData,
+  {
+    maxOutputBytes = VIDEO_LIMITS.maxOutputBytes,
+    maxDurationSec = VIDEO_LIMITS.maxDurationSec,
+    maxPackets = VIDEO_LIMITS.maxInspectionPackets,
+  } = {}
+) {
+  const size =
+    outputData instanceof Blob ? outputData.size : outputData?.byteLength || 0;
+  if (size <= 0) {
     throw new Error('Generated media output is empty.');
   }
-  if (bytes.byteLength > LIMITS.maxOutputBytes) {
-    throw new Error('Generated media output exceeds the 100 MB limit.');
+  if (size > maxOutputBytes) {
+    throw new Error(
+      `Generated media output exceeds the ${Math.round(maxOutputBytes / 1048576)} MiB limit.`
+    );
   }
+  const source =
+    outputData instanceof Blob
+      ? new BlobSource(outputData)
+      : new BufferSource(outputData);
   const verifyInput = new Input({
-    source: new BufferSource(bytes),
+    source,
     formats: ALL_FORMATS,
   });
-  const duration = await resolveBoundedDuration(verifyInput);
+  const duration = await resolveBoundedDuration(verifyInput, {
+    maxDurationSec,
+    maxPackets,
+  });
   const videoTracks = await verifyInput.getVideoTracks();
   const audioTracks = await verifyInput.getAudioTracks();
   if (!Number.isFinite(duration) || duration <= 0) {
@@ -137,7 +159,9 @@ async function validateOutputMedia(bytes) {
 }
 
 async function handleVideoCompression(id, file, options = {}) {
-  validateFile(file);
+  const opfsAvailable = await detectOpfsSupport();
+  validateMediaInputFile(file, 'video', { opfsAvailable });
+
   const {
     codec = 'vp9',
     bitrate = 400_000,
@@ -155,12 +179,15 @@ async function handleVideoCompression(id, file, options = {}) {
   }
 
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  const duration = await resolveBoundedDuration(input);
+  const duration = await resolveBoundedDuration(input, {
+    maxDurationSec: VIDEO_LIMITS.maxDurationSec,
+    maxPackets: VIDEO_LIMITS.maxInspectionPackets,
+  });
   if (!Number.isFinite(duration) || duration <= 0) {
     throw new Error('Malformed or empty media container.');
   }
-  if (duration > LIMITS.maxDurationSec) {
-    throw new Error(`Media duration exceeds ${LIMITS.maxDurationSec}s limit.`);
+  if (duration > VIDEO_LIMITS.maxDurationSec) {
+    throw new Error(`Media duration exceeds ${VIDEO_LIMITS.maxDurationSec}s limit.`);
   }
 
   const videoTracks = await input.getVideoTracks();
@@ -169,10 +196,75 @@ async function handleVideoCompression(id, file, options = {}) {
   }
   const firstVideo = videoTracks[0];
   if (
-    firstVideo.codedWidth > LIMITS.maxDimensionPx ||
-    firstVideo.codedHeight > LIMITS.maxDimensionPx
+    firstVideo.codedWidth > VIDEO_LIMITS.maxDimensionPx ||
+    firstVideo.codedHeight > VIDEO_LIMITS.maxDimensionPx
   ) {
-    throw new Error(`Input video resolution exceeds ${LIMITS.maxDimensionPx}px limit.`);
+    throw new Error(`Input video resolution exceeds ${VIDEO_LIMITS.maxDimensionPx}px limit.`);
+  }
+
+  if (opfsAvailable) {
+    await cleanupOrphanedTempFiles({ activeFilenames: activeSessionFiles });
+    const writer = await createOpfsStreamWriter(id, {
+      maxOutputBytes: VIDEO_LIMITS.maxOutputBytes,
+      expectedMinFreeBytes: Math.min(file.size, 64 * 1024 * 1024),
+      activeFilenames: activeSessionFiles,
+    });
+    const releaseWorkerLock = acquireOpfsFileLock(writer.filename);
+    activeWriter = writer;
+
+    const target = new StreamTarget(writer.writable, { chunked: true });
+    const output = new Output({ format: new WebMOutputFormat(), target });
+
+    const conversion = await Conversion.init({
+      input,
+      output,
+      video: {
+        codec,
+        bitrate,
+        width: Math.min(maxWidth, VIDEO_LIMITS.maxDimensionPx),
+        fit: 'contain',
+      },
+      audio: caps.opus ? { codec: 'opus', bitrate: audioBitrate } : { discard: true },
+    });
+
+    if (!conversion.isValid) {
+      await writer.cleanup();
+      if (activeWriter === writer) activeWriter = null;
+      throw new Error('No supported video/audio tracks found for WebM conversion.');
+    }
+
+    activeConversion = conversion;
+    conversion.onProgress = (progress) => {
+      self.postMessage({ type: 'PROGRESS', id, progress });
+    };
+
+    try {
+      await conversion.execute();
+      const { file: outFile, filename } = await writer.finalize();
+      const verified = await validateOutputMedia(outFile, {
+        maxOutputBytes: VIDEO_LIMITS.maxOutputBytes,
+        maxDurationSec: VIDEO_LIMITS.maxDurationSec,
+        maxPackets: VIDEO_LIMITS.maxInspectionPackets,
+      });
+      activeSessionFiles.delete(filename);
+      self.postMessage({
+        type: 'RESULT',
+        id,
+        file: outFile,
+        outputSize: outFile.size,
+        tempFilename: filename,
+        mimeType: 'video/webm',
+        ...verified,
+      });
+    } catch (err) {
+      await writer.cleanup();
+      throw err;
+    } finally {
+      releaseWorkerLock();
+      if (activeConversion === conversion) activeConversion = null;
+      if (activeWriter === writer) activeWriter = null;
+    }
+    return;
   }
 
   const target = new BufferTarget();
@@ -184,7 +276,7 @@ async function handleVideoCompression(id, file, options = {}) {
     video: {
       codec,
       bitrate,
-      width: Math.min(maxWidth, LIMITS.maxDimensionPx),
+      width: Math.min(maxWidth, VIDEO_LIMITS.maxDimensionPx),
       fit: 'contain',
     },
     audio: caps.opus ? { codec: 'opus', bitrate: audioBitrate } : { discard: true },
@@ -206,13 +298,18 @@ async function handleVideoCompression(id, file, options = {}) {
   }
 
   const bytes = new Uint8Array(target.buffer);
-  const verified = await validateOutputMedia(bytes);
+  const verified = await validateOutputMedia(bytes, {
+    maxOutputBytes: VIDEO_LIMITS.inMemoryMaxBytes,
+    maxDurationSec: VIDEO_LIMITS.maxDurationSec,
+    maxPackets: VIDEO_LIMITS.maxInspectionPackets,
+  });
 
   self.postMessage(
     {
       type: 'RESULT',
       id,
       bytes,
+      outputSize: bytes.byteLength,
       mimeType: 'video/webm',
       ...verified,
     },
@@ -221,7 +318,7 @@ async function handleVideoCompression(id, file, options = {}) {
 }
 
 async function handleAudioCompression(id, file, options = {}) {
-  validateFile(file);
+  validateMediaInputFile(file, 'audio');
   const {
     format = 'opus-webm',
     bitrate = 64_000,
@@ -235,12 +332,15 @@ async function handleAudioCompression(id, file, options = {}) {
   }
 
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  const duration = await resolveBoundedDuration(input);
+  const duration = await resolveBoundedDuration(input, {
+    maxDurationSec: AUDIO_LIMITS.maxDurationSec,
+    maxPackets: AUDIO_LIMITS.maxInspectionPackets,
+  });
   if (!Number.isFinite(duration) || duration <= 0) {
     throw new Error('Malformed or empty audio container.');
   }
-  if (duration > LIMITS.maxDurationSec) {
-    throw new Error(`Audio duration exceeds ${LIMITS.maxDurationSec}s limit.`);
+  if (duration > AUDIO_LIMITS.maxDurationSec) {
+    throw new Error(`Audio duration exceeds ${AUDIO_LIMITS.maxDurationSec}s limit.`);
   }
 
   const target = new BufferTarget();
@@ -280,13 +380,18 @@ async function handleAudioCompression(id, file, options = {}) {
   }
 
   const bytes = new Uint8Array(target.buffer);
-  const verified = await validateOutputMedia(bytes);
+  const verified = await validateOutputMedia(bytes, {
+    maxOutputBytes: AUDIO_LIMITS.maxOutputBytes,
+    maxDurationSec: AUDIO_LIMITS.maxDurationSec,
+    maxPackets: AUDIO_LIMITS.maxInspectionPackets,
+  });
 
   self.postMessage(
     {
       type: 'RESULT',
       id,
       bytes,
+      outputSize: bytes.byteLength,
       mimeType:
         format === 'wav'
           ? 'audio/wav'
@@ -300,7 +405,7 @@ async function handleAudioCompression(id, file, options = {}) {
 }
 
 self.addEventListener('message', async (event) => {
-  const { type, id, file, options } = event.data || {};
+  const { type, id, file, options, tempFilename } = event.data || {};
   try {
     if (type === 'DETECT_CAPABILITIES') {
       const capabilities = await detectCapabilities();
@@ -314,6 +419,13 @@ self.addEventListener('message', async (event) => {
         await activeConversion.cancel().catch(() => {});
         activeConversion = null;
       }
+      if (activeWriter) {
+        await activeWriter.cleanup().catch(() => {});
+        activeWriter = null;
+      }
+    } else if (type === 'CLEANUP_TEMP' && tempFilename) {
+      await deleteOpfsTempFile(tempFilename);
+      self.postMessage({ type: 'CLEANED', id });
     }
   } catch (err) {
     self.postMessage({

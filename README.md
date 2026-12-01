@@ -12,7 +12,7 @@
 
 Privacy-first file compression, directly in your browser.
 
-[![Version](https://img.shields.io/badge/production-v1.2.2-ffc93c?labelColor=2b2d21)](https://gravipress.pages.dev/)
+[![Version](https://img.shields.io/badge/production-v1.3.0-ffc93c?labelColor=2b2d21)](https://gravipress.pages.dev/)
 [![CI](https://github.com/cgupta21/gravipress/actions/workflows/ci.yml/badge.svg?branch=release/v1.0-non-multimedia)](https://github.com/cgupta21/gravipress/actions/workflows/ci.yml?query=branch%3Arelease%2Fv1.0-non-multimedia)
 [![License](https://img.shields.io/badge/license-MIT-d9dadc?labelColor=2b2d21)](LICENSE)
 [![Privacy](https://img.shields.io/badge/privacy-local--first-2b2d21?labelColor=1c1e17)](https://gravipress.pages.dev/)
@@ -32,7 +32,7 @@ Gravipress is a browser-based file compression toolkit for PDF documents, raster
 
 ## Features
 
-| Capability         | Production v1.2.2                                                               |
+| Capability         | Production v1.3.0                                                               |
 | ------------------ | ------------------------------------------------------------------------------- |
 | PDF compression    | Structural optimization and adaptive image-based compression                    |
 | Image optimization | Quality controls, aspect-ratio resizing, and target-size optimization           |
@@ -191,13 +191,14 @@ The generated static `dist/` output can also be hosted on any compatible static 
 | ----------------------- | ----------------------------------------------------------: |
 | PDF input               | 100 MB / 200 pages / 8192 px max side / 24 MP rendered page |
 | Individual image        |             50 MB / 8192 px max side / 32 MP decoded pixels |
-| Native video / audio    | 100 MB input & output / 300 seconds / 1920 px max video side |
+| Native single video     | 500 MiB (524,288,000 B) with OPFS / 100 MiB fallback / 300s / 1920 px max |
+| Native audio            |                                    100 MiB / 300s / 1920 px max video side |
 | Batch queue             |                                  20 files / 100 MB combined |
 | Archive input           |                                 250 files / 100 MB combined |
 | Individual archive file |                                                       50 MB |
 | Archive folder depth    |                                                   12 levels |
 
-Mobile devices may have lower practical memory capacity. Chromium and Firefox configurations have been covered in automated testing; multimedia support depends on browser-native WebCodecs availability, and physical macOS/iOS Safari hardware testing has not been completed.
+Mobile devices may have lower practical memory capacity. Chromium has been verified up to 495.50 MiB with OPFS streaming; Firefox has been verified on small-video encoding (large-video reliability remains unverified); physical macOS/iOS Safari and mobile hardware remain unverified. Large-video processing uses incremental `BlobSource` reads, temporary browser-local OPFS storage (cleaned on reset/cancellation, though files may survive unexpected browser termination until subsequent orphan recovery), a progress watchdog, and a 30-minute absolute timeout. All non-video limits (Audio 100 MiB, PDF 100 MB, Image 50 MB, Batch 100 MB, Archive 100 MB) remain unchanged.
 
 **Important:** Rasterized PDF compression (`Balanced` / `Maximum` on image-heavy PDFs) can remove searchable text, links, forms, and accessibility structure. Encrypted PDFs are rejected, and processing signed PDFs may invalidate digital signatures. Image re-encoding strips EXIF/IPTC/XMP metadata and normalizes output to sRGB. AVIF output depends on browser-native `canvas.toBlob('image/avif')` support.
 
@@ -238,7 +239,7 @@ Bug reports, feature suggestions, and pull requests are welcome. For substantial
 
 ## License
 
-Gravipress v1.2.2 is licensed under the [MIT License](LICENSE). See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and `public/licenses/` for third-party copyright notices and license texts.
+Gravipress v1.3.0 is licensed under the [MIT License](LICENSE). See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and `public/licenses/` for third-party copyright notices and license texts.
 
 ---
 
