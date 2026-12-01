@@ -12,7 +12,7 @@
 - [MIT License](https://github.com/cgupta21/gravipress/blob/release/v1.0-non-multimedia/LICENSE): Open-source MIT license for Gravipress.
 - [Third-Party Licenses](https://github.com/cgupta21/gravipress/blob/release/v1.0-non-multimedia/THIRD_PARTY_LICENSES.md): Runtime dependency copyright notices and license texts.
 
-## Supported Formats (v1.3.0)
+## Supported Formats (v1.3.1)
 
 - **PDF** (.pdf) — structural optimization and adaptive quality reduction via PDF.js and pdf-lib
 - **JPEG** (.jpg, .jpeg) — quality-based compression via browser Canvas API
@@ -32,7 +32,7 @@ All file processing is performed entirely within the user's browser. No user fil
 
 - PDF: up to 100 MB, up to 200 pages, 8192 px max side, 24 MP rendered page
 - Images: up to 50 MB per file, 8192 px max side, 32 MP decoded pixels
-- Native Single Video (WebCodecs): up to 500 MiB (524,288,000 B) with OPFS temporary storage (100 MiB fallback without OPFS), 300 seconds max duration, 1920 px max video dimension
+- Native Single Video (WebCodecs): up to 500 MiB (524,288,000 B) with OPFS temporary storage (100 MiB fallback without OPFS), 600 seconds max duration, 1920 px max video dimension
 - Native Audio (WebCodecs): up to 100 MiB input/output, 300 seconds max duration
 - Batch queue: up to 20 files, 100 MB combined
 - ZIP archive: up to 250 files, 100 MB combined, 50 MB max single file, 12 folder levels
