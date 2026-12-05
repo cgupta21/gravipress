@@ -98,6 +98,46 @@
         <button class="link" id="install-app" type="button" hidden>
           Install App
         </button>
+        <div class="more-tools" id="more-tools">
+          <button
+            class="link"
+            id="more-tools-btn"
+            type="button"
+            aria-expanded="false"
+            aria-haspopup="true"
+            aria-controls="more-tools-menu"
+          >
+            More Tools <span aria-hidden="true">▾</span>
+          </button>
+          <div class="more-tools-menu" id="more-tools-menu" role="menu" hidden>
+            <a
+              class="more-tools-item"
+              id="prismex-link"
+              href="https://prismex.pages.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <polygon points="12 3 21 19 3 19" />
+                <line x1="12" y1="3" x2="12" y2="19" />
+              </svg>
+              <span class="more-tools-meta">
+                <strong>PRISMEX</strong>
+                <span>Universal file converter</span>
+              </span>
+              <span class="more-tools-ext" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
         <button class="link" id="licenses">Licenses</button>
         <button class="link" id="about">About</button>
         <span class="version">V1.3.1</span>
