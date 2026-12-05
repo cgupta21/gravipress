@@ -121,6 +121,60 @@ input:focus-visible + span,
   padding: 5px 8px;
 }
 
+.more-tools {
+  position: relative;
+}
+
+.more-tools-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 230px;
+  background: var(--white);
+  border: 1px solid var(--olive);
+  box-shadow: 0 8px 20px #1c1e1726;
+  padding: 6px;
+  z-index: 40;
+}
+
+.more-tools-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  color: var(--olive);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.more-tools-item:hover,
+.more-tools-item:focus-visible {
+  background: var(--olive);
+  color: var(--yellow);
+  border-color: var(--olive);
+}
+
+.more-tools-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.more-tools-meta strong {
+  font: 700 12px monospace;
+  letter-spacing: 0.04em;
+}
+
+.more-tools-meta span {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.more-tools-ext {
+  font: 12px monospace;
+}
+
 .types span.supported {
   background: var(--olive);
   color: var(--yellow);
