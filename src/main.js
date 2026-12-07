@@ -1681,6 +1681,32 @@ getElement('audio-format').onchange = (event) => {
 getElement('start').onclick = startCompression;
 getElement('download').onclick = handleDownload;
 
+const moreToolsBtn = getElement('more-tools-btn');
+const moreToolsMenu = getElement('more-tools-menu');
+if (moreToolsBtn && moreToolsMenu) {
+  const closeMoreTools = (restoreFocus = false) => {
+    moreToolsMenu.hidden = true;
+    moreToolsBtn.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) moreToolsBtn.focus();
+  };
+  moreToolsBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = moreToolsMenu.hidden;
+    moreToolsMenu.hidden = !open;
+    moreToolsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  document.addEventListener('click', (e) => {
+    if (!moreToolsMenu.hidden && !getElement('more-tools')?.contains(e.target)) {
+      closeMoreTools(false);
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !moreToolsMenu.hidden) {
+      closeMoreTools(true);
+    }
+  });
+}
+
 getElement('licenses').onclick = () => {
   getElement('licenses-dialog').showModal();
 };
