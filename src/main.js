@@ -851,6 +851,17 @@ async function selectBrowserFiles(fileList) {
       return;
     }
 
+    if (
+      file.name?.toLowerCase().endsWith('.pdf') &&
+      file.size > PDF_LIMITS.maxFileSizeBytes
+    ) {
+      resetWorkspace();
+      showError(
+        `File exceeds the ${formatFileSize(PDF_LIMITS.maxFileSizeBytes)} browser processing limit.`
+      );
+      return;
+    }
+
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
 
