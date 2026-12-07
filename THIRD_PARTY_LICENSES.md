@@ -1,6 +1,6 @@
-# Third-Party Licenses & Notices (Gravipress v1.3.1)
+# Third-Party Licenses & Notices (Gravipress v1.3.2)
 
-Gravipress v1.3.1 performs client-side PDF, image, native WebCodecs audio/video, batch, and ZIP/GZIP archive compression directly inside the user's browser. Current production releases (`v1.0.0`–`v1.3.1`) do **not** bundle FFmpeg or any GPL-licensed multimedia binaries.
+Gravipress v1.3.2 performs client-side PDF, image, native WebCodecs audio/video, batch, and ZIP/GZIP archive compression directly inside the user's browser. Current production releases (`v1.0.0`–`v1.3.2`) do **not** bundle FFmpeg or any GPL-licensed multimedia binaries.
 
 ---
 

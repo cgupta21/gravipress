@@ -75,6 +75,15 @@ async function compressLosslessStructural(originalBytes, onProgress, signal) {
   const pdfDoc = await PDFDocument.load(originalBytes, {
     ignoreEncryption: false,
   });
+  const originalPageCount = pdfDoc.getPageCount();
+  if (originalPageCount === 0) {
+    throw new Error('The PDF contains zero pages.');
+  }
+  if (originalPageCount > PDF_LIMITS.maxPageCount) {
+    throw new Error(
+      `Document has ${originalPageCount} pages, exceeding the ${PDF_LIMITS.maxPageCount}-page browser limit.`
+    );
+  }
 
   throwIfAborted(signal);
   onProgress({
@@ -256,29 +265,6 @@ export async function compressPdf(originalBytes, modeName, options = {}) {
       throw new Error('Invalid PDF data.');
     }
 
-    onProgress({
-      stage: 'parse',
-      label: 'PARSING DOCUMENT',
-      progress: 12,
-      indeterminate: true,
-    });
-
-    const { PDFDocument } = await loadPdfLib();
-    const parsedOriginal = await PDFDocument.load(originalBytes, {
-      ignoreEncryption: false,
-    });
-    const originalPageCount = parsedOriginal.getPageCount();
-
-    if (originalPageCount === 0) {
-      throw new Error('The PDF contains zero pages.');
-    }
-
-    if (originalPageCount > PDF_LIMITS.maxPageCount) {
-      throw new Error(
-        `Document has ${originalPageCount} pages, exceeding the ${PDF_LIMITS.maxPageCount}-page browser limit.`
-      );
-    }
-
     // Always evaluate structural optimization first so text-based PDFs
     // preserve selectable text, forms, and links without unnecessary rasterization.
     const structuralCandidate = await compressLosslessStructural(
@@ -287,7 +273,8 @@ export async function compressPdf(originalBytes, modeName, options = {}) {
       signal
     );
 
-    const candidates = [structuralCandidate];
+    const originalPageCount = structuralCandidate.pageCount;
+    let bestCandidate = structuralCandidate;
     const originalSize = originalBytes.byteLength;
     const isTextOnlyDocument =
       originalSize <= TEXT_ONLY_SIZE_THRESHOLD_BYTES &&
@@ -315,14 +302,20 @@ export async function compressPdf(originalBytes, modeName, options = {}) {
           signal,
           [rangeStart, rangeEnd]
         );
-        candidates.push(rasterCandidate);
 
-        // Stop early if this step already achieved meaningful reduction
-        // over both the original and structural candidate.
         const bestSoFar = Math.min(
           originalSize,
-          structuralCandidate.outputBytes.byteLength
+          bestCandidate.outputBytes.byteLength
         );
+        if (
+          rasterCandidate.outputBytes.byteLength <
+          bestCandidate.outputBytes.byteLength
+        ) {
+          bestCandidate = rasterCandidate;
+        }
+
+        // Stop early if this step already achieved meaningful reduction
+        // over both the original and best candidate so far.
         if (rasterCandidate.outputBytes.byteLength < bestSoFar * 0.95) {
           break;
         }
@@ -336,16 +329,6 @@ export async function compressPdf(originalBytes, modeName, options = {}) {
       progress: 95,
       indeterminate: false,
     });
-
-    let bestCandidate = null;
-    for (const candidate of candidates) {
-      if (
-        !bestCandidate ||
-        candidate.outputBytes.byteLength < bestCandidate.outputBytes.byteLength
-      ) {
-        bestCandidate = candidate;
-      }
-    }
 
     await validateOutputPdf(bestCandidate.outputBytes, originalPageCount);
 

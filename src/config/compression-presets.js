@@ -44,7 +44,7 @@ export const COMPRESSION_PRESETS = {
 };
 
 export const PDF_LIMITS = {
-  maxFileSizeBytes: 100 * 1024 * 1024,
+  maxFileSizeBytes: 262_144_000, // 250 MiB
   maxPageCount: 200,
   maxPageDimensionPx: 8192,
   maxPagePixels: 24_000_000,

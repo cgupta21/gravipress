@@ -102,7 +102,7 @@ test('video and independent non-video limits are enforced', () => {
   assert.equal(VIDEO_LIMITS.maxFileSizeBytes, 524_288_000);
   assert.equal(VIDEO_LIMITS.maxOutputBytes, 524_288_000);
   assert.equal(AUDIO_LIMITS.maxFileSizeBytes, 104_857_600);
-  assert.equal(PDF_LIMITS.maxFileSizeBytes, 104_857_600);
+  assert.equal(PDF_LIMITS.maxFileSizeBytes, 262_144_000);
   assert.equal(IMAGE_LIMITS.maxFileSizeBytes, 52_428_800);
   assert.equal(BATCH_LIMITS.maxTotalInputBytes, 104_857_600);
   assert.equal(ARCHIVE_LIMITS.maxTotalInputBytes, 104_857_600);
